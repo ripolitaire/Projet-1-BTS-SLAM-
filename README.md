@@ -1,4 +1,4 @@
-﻿# Projet BTS SIO SLAM â€“ Bloc 2 : Gestion de Formations "Blox Fruit"
+﻿# Projet BTS SIO SLAM  Bloc 1 : Gestion de Formations "Blox Fruit"
 
 ## Introduction / Contexte
 
