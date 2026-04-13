@@ -1,0 +1,380 @@
+﻿<!DOCTYPE html>
+<!--
+  Page : Gestion des formateurs.
+
+  Accès :
+  - Visible pour `admin` et `formateur`.
+  - Les actions d'écriture sont réservées à `admin`.
+
+  Le script :
+  - lit `jwtToken` dans `localStorage`
+  - appelle l'API `/api/formateurs`
+  - remplit le tableau et gère l'édition/suppression si admin
+-->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blox Fruit Formations - Formateurs</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">Blox Fruit Formations</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Accueil</a>
+                    </li>
+                    <% const isPanel = (userRole === 'admin' || userRole === 'formateur'); %>
+                    <% if (isPanel) { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="/formateurs">Formateurs</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/apprenants">Apprenants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/inscriptions">Inscriptions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/presences">Présences</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/notes">Notes</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutButton">Déconnexion</a>
+                        </li>
+                    <% } else { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/login">Connexion</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/register">Inscription</a>
+                        </li>
+                    <% } %>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <h1 class="text-center">Gestion des Formateurs</h1>
+        <p class="lead text-center">Créez, modifiez et supprimez les membres du staff (Capitaines et Commandants).</p>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0" id="formateurFormTitle">Ajouter un nouveau Formateur</h5>
+            </div>
+            <div class="card-body">
+                <form id="formateurForm">
+                    <input type="hidden" id="formateurId">
+                    <div class="mb-3">
+                        <label for="nomFormateur" class="form-label">Nom</label>
+                        <input type="text" class="form-control" id="nomFormateur" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="prenomFormateur" class="form-label">Prénom</label>
+                        <input type="text" class="form-control" id="prenomFormateur" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="emailFormateur" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="emailFormateur" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="passwordFormateur" class="form-label">Mot de passe</label>
+                        <input type="password" class="form-control" id="passwordFormateur">
+                        <small class="form-text text-muted">Laisser vide pour ne pas changer le mot de passe lors de la modification.</small>
+                    </div>
+                    <div class="mb-3">
+                        <label for="fruitDuDemon" class="form-label">Fruit du Démon</label>
+                        <input type="text" class="form-control" id="fruitDuDemon">
+                    </div>
+                    <div class="mb-3">
+                        <label for="primeFormateur" class="form-label">Prime</label>
+                        <input type="number" class="form-control" id="primeFormateur" value="0">
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="submitFormateurButton">Ajouter Formateur</button>
+                    <button type="button" class="btn btn-secondary d-none" id="cancelEditButton">Annuler</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Formateurs Actuels</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Nom</th>
+                            <th>Prénom</th>
+                            <th>Email</th>
+                            <th>Fruit du Démon</th>
+                            <th>Prime</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="formateursTableBody">
+                        <!-- Les formateurs seront chargés ici par JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script src="/script.js"></script>
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Gestion CRUD des formateurs (liste + création/modification/suppression selon rôle).
+    const formateurForm = document.getElementById('formateurForm');
+    const formateurIdInput = document.getElementById('formateurId');
+    const nomFormateurInput = document.getElementById('nomFormateur');
+    const prenomFormateurInput = document.getElementById('prenomFormateur');
+    const emailFormateurInput = document.getElementById('emailFormateur');
+    const passwordFormateurInput = document.getElementById('passwordFormateur');
+    const fruitDuDemonInput = document.getElementById('fruitDuDemon');
+    const primeFormateurInput = document.getElementById('primeFormateur');
+    const formateursTableBody = document.getElementById('formateursTableBody');
+    const formateurFormTitle = document.getElementById('formateurFormTitle');
+    const submitFormateurButton = document.getElementById('submitFormateurButton');
+    const cancelEditButton = document.getElementById('cancelEditButton');
+
+    const API_BASE_URL = 'http://localhost:3000/api';
+    const jwtToken = localStorage.getItem('jwtToken');
+    const userRole = localStorage.getItem('userRole');
+
+    // ======== AJOUT DES CONSOLE.LOG POUR DÉBOGUER ========
+    console.log('ðŸ”‘ TOKEN RÉCUPÉRÉ:', jwtToken);
+    console.log('ðŸ‘¤ ROLE RÉCUPÉRÉ:', userRole);
+    console.log('ðŸ“¦ TOUT LE LOCALSTORAGE:', localStorage);
+    // =====================================================
+
+    if (!jwtToken || (userRole !== 'admin' && userRole !== 'formateur')) {
+        alert('Accès non autorisé. Veuillez vous connecter en tant qu\'administrateur.');
+        window.location.href = '/login';
+        return;
+    }
+
+    async function fetchFormateurs() {
+        try {
+            console.log('ðŸ“¡ Envoi de la requête vers:', `${API_BASE_URL}/formateurs`);
+            console.log('ðŸ” Avec le token:', jwtToken);
+            
+            const response = await fetch(`${API_BASE_URL}/formateurs`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            
+            console.log('ðŸ“¥ Réponse reçue - Status:', response.status);
+            
+            const formateurs = await response.json();
+            console.log('ðŸ“‹ Données reçues:', formateurs);
+            console.log('âœ… Est-ce un tableau?', Array.isArray(formateurs));
+            
+            displayFormateurs(formateurs);
+        } catch (error) {
+            console.error('âŒ Erreur lors de la récupération des formateurs :', error);
+            alert('Erreur lors du chargement des formateurs.');
+        }
+    }
+
+    function displayFormateurs(formateurs) {
+        formateursTableBody.innerHTML = '';
+        
+        // VÉRIFICATION AJOUTÉE
+        if (!Array.isArray(formateurs)) {
+            console.error('âš ï¸ ERREUR: formateurs n\'est pas un tableau!', formateurs);
+            formateursTableBody.innerHTML = '<tr><td colspan="7" class="text-center text-danger">Erreur: Les données reçues ne sont pas valides</td></tr>';
+            return;
+        }
+        
+        if (formateurs.length === 0) {
+            formateursTableBody.innerHTML = '<tr><td colspan="7" class="text-center">Aucun formateur trouvé</td></tr>';
+            return;
+        }
+        
+        formateurs.forEach(formateur => {
+            const row = formateursTableBody.insertRow();
+            row.innerHTML = `
+                <td>${formateur.id_formateur}</td>
+                <td>${formateur.nom}</td>
+                <td>${formateur.prenom}</td>
+                <td>${formateur.email}</td>
+                <td>${formateur.fruit_du_demon || ''}</td>
+                <td>${formateur.prime}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning edit-btn" data-id="${formateur.id_formateur}">Modifier</button>
+                    <button class="btn btn-sm btn-danger delete-btn" data-id="${formateur.id_formateur}">Supprimer</button>
+                </td>
+            `;
+        });
+
+        document.querySelectorAll('.edit-btn').forEach(button => {
+            button.addEventListener('click', (event) => editFormateur(event.target.dataset.id));
+        });
+        document.querySelectorAll('.delete-btn').forEach(button => {
+            button.addEventListener('click', (event) => deleteFormateur(event.target.dataset.id));
+        });
+    }
+
+    formateurForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const id = formateurIdInput.value;
+        const nom = nomFormateurInput.value;
+        const prenom = prenomFormateurInput.value;
+        const email = emailFormateurInput.value;
+        const password = passwordFormateurInput.value;
+        const fruit_du_demon = fruitDuDemonInput.value;
+        const prime = parseInt(primeFormateurInput.value);
+
+        const formateurData = {
+            nom,
+            prenom,
+            email,
+            fruit_du_demon,
+            prime
+        };
+
+        if (!id && !password) {
+            alert('Le mot de passe est obligatoire pour créer un formateur.');
+            return;
+        }
+
+        if (password) {
+            formateurData.password = password;
+        }
+
+        try {
+            let response;
+            if (id) {
+                response = await fetch(`${API_BASE_URL}/formateurs/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(formateurData),
+                });
+            } else {
+                response = await fetch(`${API_BASE_URL}/formateurs`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(formateurData),
+                });
+            }
+
+            if (response.ok) {
+                alert(`Formateur ${id ? 'modifié' : 'ajouté'} avec succès !`);
+                formateurForm.reset();
+                formateurIdInput.value = '';
+                formateurFormTitle.textContent = 'Ajouter un nouveau Formateur';
+                submitFormateurButton.textContent = 'Ajouter Formateur';
+                cancelEditButton.classList.add('d-none');
+                fetchFormateurs();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la soumission du formulaire :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    });
+
+    async function editFormateur(id) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/formateurs/${id}`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const formateur = await response.json();
+
+            if (response.ok) {
+                formateurIdInput.value = formateur.id_formateur;
+                nomFormateurInput.value = formateur.nom;
+                prenomFormateurInput.value = formateur.prenom;
+                emailFormateurInput.value = formateur.email;
+                passwordFormateurInput.value = '';
+                fruitDuDemonInput.value = formateur.fruit_du_demon || '';
+                primeFormateurInput.value = formateur.prime;
+
+                formateurFormTitle.textContent = `Modifier le Formateur: ${formateur.nom} ${formateur.prenom}`;
+                submitFormateurButton.textContent = 'Modifier Formateur';
+                cancelEditButton.classList.remove('d-none');
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la récupération du formateur : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la récupération du formateur pour modification :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    cancelEditButton.addEventListener('click', () => {
+        formateurForm.reset();
+        formateurIdInput.value = '';
+        formateurFormTitle.textContent = 'Ajouter un nouveau Formateur';
+        submitFormateurButton.textContent = 'Ajouter Formateur';
+        cancelEditButton.classList.add('d-none');
+    });
+
+    async function deleteFormateur(id) {
+        if (!confirm('Êtes-vous sûr de vouloir supprimer ce formateur ?')) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/formateurs/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+
+            if (response.ok) {
+                alert('Formateur supprimé avec succès !');
+                fetchFormateurs();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la suppression : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la suppression du formateur :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    fetchFormateurs();
+});
+    </script>
+</body>
+</html>
+
+

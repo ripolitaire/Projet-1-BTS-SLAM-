@@ -1,0 +1,343 @@
+﻿<!DOCTYPE html>
+<!--
+  Page : Gestion des inscriptions.
+
+  Accès :
+  - Visible pour `admin` et `formateur`.
+  - Les actions d'écriture "globales" (CRUD) sont réservées à `admin`.
+
+  Le script :
+  - appelle `/api/inscriptions` avec le JWT
+  - affiche les inscriptions enrichies (apprenant/formation/session)
+-->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blox Fruit Formations - Inscriptions</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">Blox Fruit Formations</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Accueil</a>
+                    </li>
+                    <% const isPanel = (userRole === 'admin' || userRole === 'formateur'); %>
+                    <% if (isPanel) { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formateurs">Formateurs</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/apprenants">Apprenants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="/inscriptions">Inscriptions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/presences">Présences</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/notes">Notes</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutButton">Déconnexion</a>
+                        </li>
+                    <% } else { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/login">Connexion</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/register">Inscription</a>
+                        </li>
+                    <% } %>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <h1 class="text-center">Gestion des Inscriptions</h1>
+        <p class="lead text-center">Gérez les inscriptions des recrues aux sessions d'entraînement.</p>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0" id="inscriptionFormTitle">Ajouter une nouvelle Inscription</h5>
+            </div>
+            <div class="card-body">
+                <form id="inscriptionForm">
+                    <input type="hidden" id="inscriptionId">
+                    <div class="mb-3">
+                        <label for="apprenantSelect" class="form-label">Apprenant</label>
+                        <select class="form-select" id="apprenantSelect" required>
+                            <!-- Les options seront chargées dynamiquement -->
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="sessionSelect" class="form-label">Session</label>
+                        <select class="form-select" id="sessionSelect" required>
+                            <!-- Les options seront chargées dynamiquement -->
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="statutInscription" class="form-label">Statut</label>
+                        <select class="form-select" id="statutInscription" required>
+                            <option value="confirmé">Confirmé</option>
+                            <option value="en attente">En attente</option>
+                            <option value="annulé">Annulé</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="submitInscriptionButton">Ajouter Inscription</button>
+                    <button type="button" class="btn btn-secondary d-none" id="cancelEditButton">Annuler</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Inscriptions Actuelles</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Apprenant</th>
+                            <th>Session</th>
+                            <th>Date Inscription</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inscriptionsTableBody">
+                        <!-- Les inscriptions seront chargées ici par JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script src="/script.js"></script>
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Gestion des inscriptions : liste (admin/formateur) + actions admin.
+    const inscriptionForm = document.getElementById('inscriptionForm');
+    const inscriptionIdInput = document.getElementById('inscriptionId');
+    const apprenantSelect = document.getElementById('apprenantSelect');
+    const sessionSelect = document.getElementById('sessionSelect');
+    const statutInscriptionSelect = document.getElementById('statutInscription');
+    const inscriptionsTableBody = document.getElementById('inscriptionsTableBody');
+    const inscriptionFormTitle = document.getElementById('inscriptionFormTitle');
+    const submitInscriptionButton = document.getElementById('submitInscriptionButton');
+    const cancelEditButton = document.getElementById('cancelEditButton');
+
+    const API_BASE_URL = 'http://localhost:3000/api';
+    const jwtToken = localStorage.getItem('jwtToken');
+    const userRole = localStorage.getItem('userRole');
+
+    if (!jwtToken || (userRole !== 'admin' && userRole !== 'formateur')) {
+        alert('Accès non autorisé. Veuillez vous connecter en tant qu\'administrateur.');
+        window.location.href = '/login';
+        return;
+    }
+
+    async function fetchInscriptions() {
+        try {
+            const response = await fetch(`${API_BASE_URL}/inscriptions`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const inscriptions = await response.json();
+            displayInscriptions(inscriptions);
+        } catch (error) {
+            console.error('Erreur lors de la récupération des inscriptions :', error);
+            alert('Erreur lors du chargement des inscriptions.');
+        }
+    }
+
+    function displayInscriptions(inscriptions) {
+        inscriptionsTableBody.innerHTML = '';
+        inscriptions.forEach(inscription => {
+            const row = inscriptionsTableBody.insertRow();
+            row.innerHTML = `
+                <td>${inscription.id_inscription}</td>
+                <td>${inscription.id_apprenant}</td>
+                <td>${inscription.id_session}</td>
+                <td>${new Date(inscription.date_inscription).toLocaleString()}</td>
+                <td>${inscription.statut || '-'}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning edit-btn" data-id="${inscription.id_inscription}">Modifier</button>
+                    <button class="btn btn-sm btn-danger delete-btn" data-id="${inscription.id_inscription}">Supprimer</button>
+                </td>
+            `;
+        });
+
+        document.querySelectorAll('.edit-btn').forEach(button => {
+            button.addEventListener('click', (event) => editInscription(event.target.dataset.id));
+        });
+        document.querySelectorAll('.delete-btn').forEach(button => {
+            button.addEventListener('click', (event) => deleteInscription(event.target.dataset.id));
+        });
+    }
+
+    async function loadDropdowns() {
+        try {
+            const apprenantsResponse = await fetch(`${API_BASE_URL}/apprenants`, {
+                headers: { 'Authorization': `Bearer ${jwtToken}` }
+            });
+            const apprenants = await apprenantsResponse.json();
+            apprenantSelect.innerHTML = apprenants.map(a => `<option value="${a.id_apprenant}">${a.pseudo}</option>`).join('');
+
+            const sessionsResponse = await fetch(`${API_BASE_URL}/sessions`, {
+                headers: { 'Authorization': `Bearer ${jwtToken}` }
+            });
+            const sessions = await sessionsResponse.json();
+            sessionSelect.innerHTML = sessions.map(s => `<option value="${s.id_session}">Session ${s.id_session} (${new Date(s.date_debut).toLocaleDateString()})</option>`).join('');
+
+        } catch (error) {
+            console.error('Erreur lors du chargement des listes déroulantes :', error);
+            alert('Erreur lors du chargement des données pour les listes déroulantes.');
+        }
+    }
+
+    inscriptionForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const id = inscriptionIdInput.value;
+        const id_apprenant = parseInt(apprenantSelect.value);
+        const id_session = parseInt(sessionSelect.value);
+        const statut = statutInscriptionSelect.value;
+
+        const inscriptionData = {
+            id_apprenant,
+            id_session,
+            statut
+        };
+
+        try {
+            let response;
+            if (id) {
+                response = await fetch(`${API_BASE_URL}/inscriptions/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(inscriptionData),
+                });
+            } else {
+                response = await fetch(`${API_BASE_URL}/inscriptions`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(inscriptionData),
+                });
+            }
+
+            if (response.ok) {
+                alert(`Inscription ${id ? 'modifiée' : 'ajoutée'} avec succès !`);
+                inscriptionForm.reset();
+                inscriptionIdInput.value = '';
+                inscriptionFormTitle.textContent = 'Ajouter une nouvelle Inscription';
+                submitInscriptionButton.textContent = 'Ajouter Inscription';
+                cancelEditButton.classList.add('d-none');
+                fetchInscriptions();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la soumission du formulaire :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    });
+
+    async function editInscription(id) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/inscriptions/${id}`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const inscription = await response.json();
+
+            if (response.ok) {
+                inscriptionIdInput.value = inscription.id_inscription;
+                apprenantSelect.value = inscription.id_apprenant;
+                sessionSelect.value = inscription.id_session;
+                statutInscriptionSelect.value = inscription.statut;
+
+                inscriptionFormTitle.textContent = `Modifier l'Inscription: ${inscription.id_inscription}`;
+                submitInscriptionButton.textContent = 'Modifier Inscription';
+                cancelEditButton.classList.remove('d-none');
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la récupération de l'inscription : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la récupération de l\'inscription pour modification :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    cancelEditButton.addEventListener('click', () => {
+        inscriptionForm.reset();
+        inscriptionIdInput.value = '';
+        inscriptionFormTitle.textContent = 'Ajouter une nouvelle Inscription';
+        submitInscriptionButton.textContent = 'Ajouter Inscription';
+        cancelEditButton.classList.add('d-none');
+    });
+
+    async function deleteInscription(id) {
+        if (!confirm('Êtes-vous sûr de vouloir supprimer cette inscription ?')) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/inscriptions/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+
+            if (response.ok) {
+                alert('Inscription supprimée avec succès !');
+                fetchInscriptions();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la suppression : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la suppression de l\'inscription :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    loadDropdowns();
+    fetchInscriptions();
+});
+    </script>
+</body>
+</html>

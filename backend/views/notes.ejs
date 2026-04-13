@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<!--
+  Page : Notes (anciennement "Avis").
+
+  Accès :
+  - Admin/Formateur : consultation des notes via `GET /api/avis`
+  - Apprenant/Users : dépôt d'une note via `POST /api/avis/me` + consultation via `GET /api/avis/me`
+-->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blox Fruit Formations - Notes</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">Blox Fruit Formations</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Accueil</a>
+                    </li>
+                    <% const isPanel = (userRole === 'admin' || userRole === 'formateur'); %>
+                    <% if (isPanel) { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formateurs">Formateurs</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/apprenants">Apprenants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/inscriptions">Inscriptions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/presences">Présences</a>
+                        </li>
+                    <% } %>
+                    <% if (!isPanel && userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="/notes">Notes</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutButton">Déconnexion</a>
+                        </li>
+                    <% } else { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/login">Connexion</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/register">Inscription</a>
+                        </li>
+                    <% } %>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <h1 class="text-center">Notes</h1>
+        <p class="lead text-center">Laissez une note sur une formation, et consultez les retours.</p>
+
+        <% if (userRole === 'guest') { %>
+            <div class="alert alert-info">
+                Connectez-vous pour laisser une note ou consulter les notes.
+                <a href="/login" class="alert-link">Aller à la connexion</a>.
+            </div>
+        <% } %>
+
+        <!-- Apprenant : dépôt + liste personnelle -->
+        <% const isPanelRole = (userRole === 'admin' || userRole === 'formateur'); %>
+        <div id="apprenantZone" class="<%= (userRole !== 'guest' && !isPanelRole) ? '' : 'd-none' %>">
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Laisser une note</h5>
+                </div>
+                <div class="card-body">
+                    <form id="myAvisForm">
+                        <div class="mb-3">
+                            <label for="formationSelect" class="form-label">Formation</label>
+                            <select class="form-select" id="formationSelect" required></select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="noteAvis" class="form-label">Note (1-5)</label>
+                            <input type="number" class="form-control" id="noteAvis" min="1" max="5" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="commentaireAvis" class="form-label">Commentaire</label>
+                            <textarea class="form-control" id="commentaireAvis" rows="3" placeholder="Optionnel"></textarea>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary">Envoyer</button>
+                            <button type="button" class="btn btn-secondary" id="resetMyAvis">Réinitialiser</button>
+                        </div>
+                        <div class="alert alert-warning mt-3 d-none" id="myAvisError"></div>
+                        <div class="alert alert-success mt-3 d-none" id="myAvisSuccess"></div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">Mes notes</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Formation</th>
+                                    <th>Note</th>
+                                    <th>Commentaire</th>
+                                </tr>
+                            </thead>
+                            <tbody id="myNotesTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="text-muted mt-2" id="myNotesEmpty" style="display:none;">Aucune note pour l'instant.</div>
+                </div>
+            </div>
+
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Notes de la formation sélectionnée</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Apprenant</th>
+                                    <th>Note</th>
+                                    <th>Commentaire</th>
+                                </tr>
+                            </thead>
+                            <tbody id="allNotesTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="text-muted mt-2" id="allNotesEmpty" style="display:none;">Aucune note pour cette formation.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin/Formateur : consultation globale -->
+        <div id="panelZone" class="<%= isPanelRole ? '' : 'd-none' %>">
+            <div class="card">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <h5 class="mb-0">Dernières notes</h5>
+                    <button class="btn btn-secondary btn-sm" id="refreshPanelNotes">Rafraîchir</button>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Formation</th>
+                                    <th>Apprenant</th>
+                                    <th>Note</th>
+                                    <th>Commentaire</th>
+                                    <th id="panelActionsHeader" style="width: 120px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="panelNotesTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="text-muted mt-2" id="panelNotesEmpty" style="display:none;">Aucune note à afficher.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script src="/script.js"></script>
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+    const API_BASE_URL = '/api';
+    const serverRole = "<%= userRole %>";
+    const jwtToken = localStorage.getItem('jwtToken');
+    const roleFromStorage = localStorage.getItem('userRole');
+    const effectiveRole = roleFromStorage || serverRole;
+
+    const apprenantZone = document.getElementById('apprenantZone');
+    const panelZone = document.getElementById('panelZone');
+
+    const isPanel = effectiveRole === 'admin' || effectiveRole === 'formateur';
+    const isLogged = effectiveRole !== 'guest';
+
+    /**
+     * Construit des headers d'auth :
+     * - si un JWT est en localStorage, on l'envoie (Bearer),
+     * - sinon on laisse le navigateur envoyer le cookie HttpOnly `auth_token` (same-origin).
+     */
+    function buildAuthHeaders(extra) {
+        const headers = { ...(extra || {}) };
+        if (jwtToken) {
+            headers.Authorization = `Bearer ${jwtToken}`;
+        }
+        return headers;
+    }
+
+    if (isPanel) {
+        if (panelZone) panelZone.classList.remove('d-none');
+        if (apprenantZone) apprenantZone.classList.add('d-none');
+        initPanel();
+    } else if (isLogged) {
+        if (apprenantZone) apprenantZone.classList.remove('d-none');
+        if (panelZone) panelZone.classList.add('d-none');
+        initApprenant();
+    } else {
+        // Guest : rien à initialiser, la page affiche déjà un message.
+    }
+
+    function setAlert(el, message, kind) {
+        if (!el) return;
+        if (!message) {
+            el.classList.add('d-none');
+            el.textContent = '';
+            return;
+        }
+        el.classList.remove('d-none');
+        el.textContent = message;
+        el.classList.remove('alert-warning', 'alert-success', 'alert-danger');
+        el.classList.add(kind);
+    }
+
+    async function initApprenant() {
+        const form = document.getElementById('myAvisForm');
+        const formationSelect = document.getElementById('formationSelect');
+        const noteInput = document.getElementById('noteAvis');
+        const commentaireInput = document.getElementById('commentaireAvis');
+        const resetButton = document.getElementById('resetMyAvis');
+        const errorBox = document.getElementById('myAvisError');
+        const successBox = document.getElementById('myAvisSuccess');
+
+        resetButton.addEventListener('click', () => {
+            form.reset();
+            setAlert(errorBox, '', 'alert-warning');
+            setAlert(successBox, '', 'alert-success');
+        });
+
+        const formationFilter = new URLSearchParams(window.location.search).get('formation');
+
+        await loadFormations();
+        if (formationFilter) {
+            formationSelect.value = formationFilter;
+        }
+        await loadMyNotes();
+        await loadAllNotes();
+
+        formationSelect.addEventListener('change', () => {
+            loadAllNotes();
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            setAlert(errorBox, '', 'alert-warning');
+            setAlert(successBox, '', 'alert-success');
+
+            const payload = {
+                id_formation: parseInt(formationSelect.value),
+                note: parseInt(noteInput.value),
+                commentaire: (commentaireInput.value || '').trim(),
+            };
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/avis/me`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...buildAuthHeaders(),
+                    },
+                    body: JSON.stringify(payload),
+                });
+                const data = await response.json();
+                if (response.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                if (!response.ok) {
+                    if (data && data.needsProfile) {
+                        const askedNom = (window.prompt('Ton nom ?') || '').trim();
+                        const askedPrenom = (window.prompt('Ton prénom ?') || '').trim();
+                        if (!askedNom || !askedPrenom) {
+                            setAlert(errorBox, data.message || 'Nom et prénom requis pour laisser une note.', 'alert-warning');
+                            return;
+                        }
+                        const retryPayload = { ...payload, nom: askedNom, prenom: askedPrenom };
+                        const retry = await fetch(`${API_BASE_URL}/avis/me`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                ...buildAuthHeaders(),
+                            },
+                            body: JSON.stringify(retryPayload),
+                        });
+                        const retryData = await retry.json();
+                        if (retry.status === 401) {
+                            window.location.href = '/login';
+                            return;
+                        }
+                        if (!retry.ok) {
+                            setAlert(errorBox, retryData.message || 'Impossible d\\'envoyer la note.', 'alert-warning');
+                            return;
+                        }
+                        setAlert(successBox, retryData.message || 'Note envoyée.', 'alert-success');
+                        form.reset();
+                        if (formationFilter) {
+                            formationSelect.value = formationFilter;
+                        }
+                        await loadMyNotes();
+                        await loadAllNotes();
+                        return;
+                    }
+                    setAlert(errorBox, data.message || 'Impossible d\\'envoyer la note.', 'alert-warning');
+                    return;
+                }
+                setAlert(successBox, data.message || 'Note envoyée.', 'alert-success');
+                form.reset();
+                if (formationFilter) {
+                    formationSelect.value = formationFilter;
+                }
+                await loadMyNotes();
+                await loadAllNotes();
+            } catch (err) {
+                console.error(err);
+                setAlert(errorBox, 'Erreur réseau lors de l\\'envoi de la note.', 'alert-warning');
+            }
+        });
+
+        async function loadFormations() {
+            formationSelect.innerHTML = '<option value="" disabled selected>Chargement…</option>';
+            try {
+                const response = await fetch(`${API_BASE_URL}/formations`);
+                const formations = await response.json();
+                if (!response.ok) {
+                    setAlert(errorBox, formations.message || 'Impossible de charger les formations.', 'alert-warning');
+                    return;
+                }
+
+                const list = Array.isArray(formations) ? formations : [];
+                if (list.length === 0) {
+                    formationSelect.innerHTML = '<option value="" disabled selected>Aucune formation disponible</option>';
+                    setAlert(errorBox, 'Aucune formation n’est disponible pour le moment.', 'alert-warning');
+                    return;
+                }
+
+                setAlert(errorBox, '', 'alert-warning');
+                formationSelect.innerHTML = list.map((f) =>
+                    `<option value="${f.id_formation}">${escapeHtml(f.nom_formation || f.nom || ('Formation #' + f.id_formation))}</option>`
+                ).join('');
+            } catch (err) {
+                console.error(err);
+                setAlert(errorBox, 'Erreur réseau lors du chargement des formations.', 'alert-warning');
+            }
+        }
+
+        async function loadMyNotes() {
+            const tableBody = document.getElementById('myNotesTableBody');
+            const empty = document.getElementById('myNotesEmpty');
+            try {
+                const response = await fetch(`${API_BASE_URL}/avis/me`, {
+                    headers: buildAuthHeaders(),
+                });
+                const notes = await response.json();
+                if (response.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                if (!response.ok) {
+                    tableBody.innerHTML = '';
+                    empty.style.display = 'block';
+                    // Si pas de profil apprenant ou autre erreur, on reste soft côté UI.
+                    setAlert(errorBox, notes.message || '', 'alert-warning');
+                    return;
+                }
+
+                if (!notes || notes.length === 0) {
+                    tableBody.innerHTML = '';
+                    empty.style.display = 'block';
+                    return;
+                }
+
+                empty.style.display = 'none';
+                tableBody.innerHTML = notes.map((a) => {
+                    const formationName = a.formation ? a.formation.nom_formation : `#${a.id_formation}`;
+                    return `
+                        <tr>
+                            <td>${escapeHtml(formationName)}</td>
+                            <td>${escapeHtml(String(a.note))}</td>
+                            <td>${escapeHtml(a.commentaire || '')}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (err) {
+                console.error(err);
+                tableBody.innerHTML = '';
+                empty.style.display = 'block';
+                setAlert(errorBox, 'Erreur réseau lors du chargement de vos notes.', 'alert-warning');
+            }
+        }
+
+        async function loadAllNotes() {
+            const tableBody = document.getElementById('allNotesTableBody');
+            const empty = document.getElementById('allNotesEmpty');
+            if (!tableBody || !empty) return;
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/avis`, {
+                    headers: buildAuthHeaders(),
+                });
+                const notes = await response.json();
+                if (response.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                if (!response.ok) {
+                    tableBody.innerHTML = '';
+                    empty.style.display = 'block';
+                    return;
+                }
+
+                const selectedFormationId = formationSelect.value;
+                const filtered = (notes || []).filter((a) => String(a.id_formation) === String(selectedFormationId));
+
+                if (!filtered || filtered.length === 0) {
+                    tableBody.innerHTML = '';
+                    empty.style.display = 'block';
+                    return;
+                }
+
+                empty.style.display = 'none';
+                tableBody.innerHTML = filtered.map((a) => {
+                    const apprenantName = a.apprenant ? `${a.apprenant.prenom || ''} ${a.apprenant.nom || ''}`.trim() : `#${a.id_apprenant}`;
+                    return `
+                        <tr>
+                            <td>${escapeHtml(apprenantName)}</td>
+                            <td>${escapeHtml(String(a.note))}</td>
+                            <td>${escapeHtml(a.commentaire || '')}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (err) {
+                console.error(err);
+                tableBody.innerHTML = '';
+                empty.style.display = 'block';
+            }
+        }
+    }
+
+    async function initPanel() {
+        const refreshButton = document.getElementById('refreshPanelNotes');
+        const tableBody = document.getElementById('panelNotesTableBody');
+        const empty = document.getElementById('panelNotesEmpty');
+        const actionsHeader = document.getElementById('panelActionsHeader');
+
+        if (serverRole !== 'admin') {
+            actionsHeader.style.display = 'none';
+        }
+
+        refreshButton.addEventListener('click', () => loadPanelNotes());
+        await loadPanelNotes();
+
+        async function loadPanelNotes() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/avis`, {
+                    headers: buildAuthHeaders(),
+                });
+                const notes = await response.json();
+                if (response.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                if (!response.ok) {
+                    tableBody.innerHTML = '';
+                    empty.style.display = 'block';
+                    return;
+                }
+
+                if (!notes || notes.length === 0) {
+                    tableBody.innerHTML = '';
+                    empty.style.display = 'block';
+                    return;
+                }
+
+                empty.style.display = 'none';
+                tableBody.innerHTML = notes.map((a) => {
+                    const formationName = a.formation ? a.formation.nom_formation : `#${a.id_formation}`;
+                    const apprenantName = a.apprenant ? `${a.apprenant.prenom || ''} ${a.apprenant.nom || ''}`.trim() : `#${a.id_apprenant}`;
+                    const actions = (serverRole === 'admin')
+                        ? `<button class="btn btn-danger btn-sm" data-delete-id="${a.id_avis}">Supprimer</button>`
+                        : '';
+                    return `
+                        <tr>
+                            <td>${escapeHtml(String(a.id_avis))}</td>
+                            <td>${escapeHtml(formationName)}</td>
+                            <td>${escapeHtml(apprenantName)}</td>
+                            <td>${escapeHtml(String(a.note))}</td>
+                            <td>${escapeHtml(a.commentaire || '')}</td>
+                            <td style="${serverRole !== 'admin' ? 'display:none;' : ''}">${actions}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                if (serverRole === 'admin') {
+                    tableBody.querySelectorAll('button[data-delete-id]').forEach((btn) => {
+                        btn.addEventListener('click', async () => {
+                            const id = btn.getAttribute('data-delete-id');
+                            if (!confirm('Supprimer cette note ?')) return;
+                            try {
+                                const del = await fetch(`${API_BASE_URL}/avis/${id}`, {
+                                    method: 'DELETE',
+                                    headers: buildAuthHeaders(),
+                                });
+                                if (del.ok) {
+                                    await loadPanelNotes();
+                                } else {
+                                    const data = await del.json();
+                                    alert(data.message || 'Suppression impossible.');
+                                }
+                            } catch (err) {
+                                console.error(err);
+                                alert('Erreur réseau lors de la suppression.');
+                            }
+                        });
+                    });
+                }
+            } catch (err) {
+                console.error(err);
+                tableBody.innerHTML = '';
+                empty.style.display = 'block';
+            }
+        }
+    }
+
+    function escapeHtml(value) {
+        return (value || '').replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        }[c]));
+    }
+});
+    </script>
+</body>
+</html>

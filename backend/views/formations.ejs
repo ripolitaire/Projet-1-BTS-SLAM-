@@ -1,0 +1,344 @@
+﻿<!DOCTYPE html>
+<!--
+  Page : Gestion des formations.
+
+  Accès :
+  - Visible dans la navbar pour `admin` et `formateur`.
+  - Les actions d'écriture (création / modification / suppression) sont réservées à `admin`.
+
+  Le script en bas de page :
+  - lit `jwtToken` dans `localStorage`
+  - appelle l'API `/api/formations`
+  - remplit un tableau et pilote le formulaire d'édition
+-->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blox Fruit Formations - Formations</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">Blox Fruit Formations</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Accueil</a>
+                    </li>
+                    <% const isPanel = (userRole === 'admin' || userRole === 'formateur'); %>
+                    <% if (isPanel) { %>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formateurs">Formateurs</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/apprenants">Apprenants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/inscriptions">Inscriptions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/presences">Présences</a>
+                        </li>
+                    <% } %>
+                    <% if (!isPanel && userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/notes">Notes</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutButton">Déconnexion</a>
+                        </li>
+                    <% } else { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/login">Connexion</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/register">Inscription</a>
+                        </li>
+                    <% } %>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <h1 class="text-center">Gestion des Formations</h1>
+        <p class="lead text-center">Créez, modifiez et supprimez les types d'entraînements disponibles.</p>
+
+        <% if (userRole === 'admin') { %>
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0" id="formationFormTitle">Ajouter une nouvelle Formation</h5>
+                </div>
+                <div class="card-body">
+                    <form id="formationForm">
+                        <input type="hidden" id="formationId">
+                        <div class="mb-3">
+                            <label for="nomFormation" class="form-label">Nom de la Formation</label>
+                            <input type="text" class="form-control" id="nomFormation" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="descriptionFormation" class="form-label">Description</label>
+                            <textarea class="form-control" id="descriptionFormation" rows="3"></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="dureeHeures" class="form-label">Durée (heures)</label>
+                            <input type="number" class="form-control" id="dureeHeures" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="niveauRequis" class="form-label">Niveau Requis</label>
+                            <select class="form-select" id="niveauRequis" required>
+                                <option value="Débutant">Débutant</option>
+                                <option value="Intermédiaire">Intermédiaire</option>
+                                <option value="Avancé">Avancé</option>
+                                <option value="Expert">Expert</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="submitFormationButton">Ajouter Formation</button>
+                        <button type="button" class="btn btn-secondary d-none" id="cancelEditButton">Annuler</button>
+                    </form>
+                </div>
+            </div>
+        <% } else { %>
+            <div class="alert alert-info" role="alert">
+                Accès formateur: consultation uniquement. La modification des formations est réservée à l’administrateur.
+            </div>
+        <% } %>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Formations Actuelles</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Nom</th>
+                            <th>Description</th>
+                            <th>Durée (h)</th>
+                            <th>Niveau</th>
+                            <th><%= userRole === 'admin' ? 'Actions' : 'Liens' %></th>
+                        </tr>
+                    </thead>
+                    <tbody id="formationsTableBody">
+                        <!-- Les formations seront chargées ici par JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script src="/script.js"></script>
+    <script>
+ document.addEventListener('DOMContentLoaded', () => {
+    // Gestion CRUD des formations (côté navigateur).
+    // Le rôle `admin` est requis pour modifier les données.
+    const formationForm = document.getElementById('formationForm');
+    const formationIdInput = document.getElementById('formationId');
+    const nomFormationInput = document.getElementById('nomFormation');
+    const descriptionFormationInput = document.getElementById('descriptionFormation');
+    const dureeHeuresInput = document.getElementById('dureeHeures');
+    const niveauRequisSelect = document.getElementById('niveauRequis');
+    const formationsTableBody = document.getElementById('formationsTableBody');
+    const formationFormTitle = document.getElementById('formationFormTitle');
+    const submitFormationButton = document.getElementById('submitFormationButton');
+    const cancelEditButton = document.getElementById('cancelEditButton');
+
+    const API_BASE_URL = '/api';
+    const jwtToken = localStorage.getItem('jwtToken');
+    const serverRole = "<%= userRole %>";
+    const canEdit = serverRole === 'admin';
+
+    async function fetchFormations() {
+        try {
+            const response = await fetch(`${API_BASE_URL}/formations`);
+            const formations = await response.json();
+            displayFormations(formations);
+        } catch (error) {
+            console.error('Erreur lors de la récupération des formations :', error);
+            alert('Erreur lors du chargement des formations.');
+        }
+    }
+
+    function displayFormations(formations) {
+        formationsTableBody.innerHTML = '';
+        formations.forEach(formation => {
+            const row = formationsTableBody.insertRow();
+            const actionCell = canEdit ? `
+                <td>
+                    <button class="btn btn-sm btn-warning edit-btn" data-id="${formation.id_formation}">Modifier</button>
+                    <button class="btn btn-sm btn-danger delete-btn" data-id="${formation.id_formation}">Supprimer</button>
+                </td>
+            ` : `
+                <td>
+                    <a class="btn btn-sm btn-info" href="/sessions?formation=${formation.id_formation}">Voir sessions</a>
+                    <a class="btn btn-sm btn-secondary" href="/notes?formation=${formation.id_formation}">Voir notes</a>
+                </td>
+            `;
+            row.innerHTML = `
+                <td>${formation.id_formation}</td>
+                <td>${formation.nom_formation}</td>
+                <td>${formation.description || ''}</td>
+                <td>${formation.duree_heures}</td>
+                <td>${formation.niveau_requis}</td>
+                ${actionCell}
+            `;
+        });
+
+        if (canEdit) {
+            document.querySelectorAll('.edit-btn').forEach(button => {
+                button.addEventListener('click', (event) => editFormation(event.target.dataset.id));
+            });
+            document.querySelectorAll('.delete-btn').forEach(button => {
+                button.addEventListener('click', (event) => deleteFormation(event.target.dataset.id));
+            });
+        }
+    }
+
+    if (formationForm && canEdit) formationForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const id = formationIdInput.value;
+        const nom_formation = nomFormationInput.value;
+        const description = descriptionFormationInput.value;
+        const duree_heures = parseInt(dureeHeuresInput.value);
+        const niveau_requis = niveauRequisSelect.value;
+
+        const formationData = {
+            nom_formation,
+            description,
+            duree_heures,
+            niveau_requis
+        };
+
+        try {
+            let response;
+            if (id) {
+                response = await fetch(`${API_BASE_URL}/formations/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(formationData),
+                });
+            } else {
+                response = await fetch(`${API_BASE_URL}/formations`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(formationData),
+                });
+            }
+
+            if (response.ok) {
+                alert(`Formation ${id ? 'modifiée' : 'ajoutée'} avec succès !`);
+                formationForm.reset();
+                formationIdInput.value = '';
+                formationFormTitle.textContent = 'Ajouter une nouvelle Formation';
+                submitFormationButton.textContent = 'Ajouter Formation';
+                cancelEditButton.classList.add('d-none');
+                fetchFormations();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la soumission du formulaire :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    });
+
+    async function editFormation(id) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/formations/${id}`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const formation = await response.json();
+
+            if (response.ok) {
+                formationIdInput.value = formation.id_formation;
+                nomFormationInput.value = formation.nom_formation;
+                descriptionFormationInput.value = formation.description;
+                dureeHeuresInput.value = formation.duree_heures;
+                niveauRequisSelect.value = formation.niveau_requis;
+
+                formationFormTitle.textContent = `Modifier la Formation: ${formation.nom_formation}`;
+                submitFormationButton.textContent = 'Modifier Formation';
+                cancelEditButton.classList.remove('d-none');
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la récupération de la formation : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la récupération de la formation pour modification :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    if (cancelEditButton && canEdit) cancelEditButton.addEventListener('click', () => {
+        formationForm.reset();
+        formationIdInput.value = '';
+        formationFormTitle.textContent = 'Ajouter une nouvelle Formation';
+        submitFormationButton.textContent = 'Ajouter Formation';
+        cancelEditButton.classList.add('d-none');
+    });
+
+    async function deleteFormation(id) {
+        if (!confirm('Êtes-vous sûr de vouloir supprimer cette formation ?')) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/formations/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+
+            if (response.ok) {
+                alert('Formation supprimée avec succès !');
+                fetchFormations();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la suppression : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la suppression de la formation :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    fetchFormations();
+});
+    </script>
+</body>
+</html>

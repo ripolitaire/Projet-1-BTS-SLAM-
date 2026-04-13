@@ -1,0 +1,337 @@
+﻿<!DOCTYPE html>
+<!--
+  Page : Gestion des apprenants.
+
+  Accès :
+  - Visible pour `admin` et `formateur`.
+  - Les actions d'écriture sont réservées à `admin`.
+
+  Le script :
+  - appelle l'API `/api/apprenants`
+  - remplit le tableau
+  - permet à l'admin de créer/modifier/supprimer
+-->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blox Fruit Formations - Apprenants</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">Blox Fruit Formations</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Accueil</a>
+                    </li>
+                    <% const isPanel = (userRole === 'admin' || userRole === 'formateur'); %>
+                    <% if (isPanel) { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formateurs">Formateurs</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="/apprenants">Apprenants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/inscriptions">Inscriptions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/presences">Présences</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/notes">Notes</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutButton">Déconnexion</a>
+                        </li>
+                    <% } else { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/login">Connexion</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/register">Inscription</a>
+                        </li>
+                    <% } %>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <h1 class="text-center">Gestion des Apprenants</h1>
+        <p class="lead text-center">Créez, modifiez et supprimez les recrues (joueurs) qui suivent les entraînements.</p>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0" id="apprenantFormTitle">Ajouter une nouvelle Recrue</h5>
+            </div>
+            <div class="card-body">
+                <form id="apprenantForm">
+                    <input type="hidden" id="apprenantId">
+                    <div class="mb-3">
+                        <label for="pseudoApprenant" class="form-label">Pseudo</label>
+                        <input type="text" class="form-control" id="pseudoApprenant" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="emailApprenant" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="emailApprenant" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="passwordApprenant" class="form-label">Mot de passe</label>
+                        <input type="password" class="form-control" id="passwordApprenant">
+                        <small class="form-text text-muted">Laisser vide pour ne pas changer le mot de passe lors de la modification.</small>
+                    </div>
+                    <div class="mb-3">
+                        <label for="niveauPuissance" class="form-label">Niveau de Puissance</label>
+                        <input type="number" class="form-control" id="niveauPuissance" value="0">
+                    </div>
+                    <div class="mb-3">
+                        <label for="fruitDuDemonPossede" class="form-label">Fruit du Démon Possédé</label>
+                        <input type="text" class="form-control" id="fruitDuDemonPossede">
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="submitApprenantButton">Ajouter Recrue</button>
+                    <button type="button" class="btn btn-secondary d-none" id="cancelEditButton">Annuler</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Recrues Actuelles</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Pseudo</th>
+                            <th>Email</th>
+                            <th>Niveau Puissance</th>
+                            <th>Fruit du Démon</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="apprenantsTableBody">
+                        <!-- Les apprenants seront chargés ici par JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script src="/script.js"></script>
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Gestion CRUD des apprenants (selon rôle).
+    const apprenantForm = document.getElementById('apprenantForm');
+    const apprenantIdInput = document.getElementById('apprenantId');
+    const pseudoApprenantInput = document.getElementById('pseudoApprenant');
+    const emailApprenantInput = document.getElementById('emailApprenant');
+    const passwordApprenantInput = document.getElementById('passwordApprenant');
+    const niveauPuissanceInput = document.getElementById('niveauPuissance');
+    const fruitDuDemonPossedeInput = document.getElementById('fruitDuDemonPossede');
+    const apprenantsTableBody = document.getElementById('apprenantsTableBody');
+    const apprenantFormTitle = document.getElementById('apprenantFormTitle');
+    const submitApprenantButton = document.getElementById('submitApprenantButton');
+    const cancelEditButton = document.getElementById('cancelEditButton');
+
+    const API_BASE_URL = 'http://localhost:3000/api';
+    const jwtToken = localStorage.getItem('jwtToken');
+    const userRole = localStorage.getItem('userRole');
+
+    if (!jwtToken || (userRole !== 'admin' && userRole !== 'formateur')) {
+        alert('Accès non autorisé. Veuillez vous connecter en tant qu\'administrateur.');
+        window.location.href = '/login';
+        return;
+    }
+
+    async function fetchApprenants() {
+        try {
+            const response = await fetch(`${API_BASE_URL}/apprenants`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const apprenants = await response.json();
+            displayApprenants(apprenants);
+        } catch (error) {
+            console.error('Erreur lors de la récupération des apprenants :', error);
+            alert('Erreur lors du chargement des apprenants.');
+        }
+    }
+
+    function displayApprenants(apprenants) {
+        apprenantsTableBody.innerHTML = '';
+        apprenants.forEach(apprenant => {
+            const row = apprenantsTableBody.insertRow();
+            row.innerHTML = `
+                <td>${apprenant.id_apprenant}</td>
+                <td>${apprenant.pseudo}</td>
+                <td>${apprenant.email}</td>
+                <td>${apprenant.niveau_puissance}</td>
+                <td>${apprenant.fruit_du_demon_possede || ''}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning edit-btn" data-id="${apprenant.id_apprenant}">Modifier</button>
+                    <button class="btn btn-sm btn-danger delete-btn" data-id="${apprenant.id_apprenant}">Supprimer</button>
+                </td>
+            `;
+        });
+
+        document.querySelectorAll('.edit-btn').forEach(button => {
+            button.addEventListener('click', (event) => editApprenant(event.target.dataset.id));
+        });
+        document.querySelectorAll('.delete-btn').forEach(button => {
+            button.addEventListener('click', (event) => deleteApprenant(event.target.dataset.id));
+        });
+    }
+
+    apprenantForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const id = apprenantIdInput.value;
+        const pseudo = pseudoApprenantInput.value;
+        const email = emailApprenantInput.value;
+        const mot_de_passe = passwordApprenantInput.value;
+        const niveau_puissance = parseInt(niveauPuissanceInput.value);
+        const fruit_du_demon_possede = fruitDuDemonPossedeInput.value;
+
+        const apprenantData = {
+            pseudo,
+            email,
+            niveau_puissance,
+            fruit_du_demon_possede
+        };
+
+        if (mot_de_passe) {
+            apprenantData.mot_de_passe = mot_de_passe;
+        }
+
+        try {
+            let response;
+            if (id) {
+                response = await fetch(`${API_BASE_URL}/apprenants/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(apprenantData),
+                });
+            } else {
+                response = await fetch(`${API_BASE_URL}/apprenants`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(apprenantData),
+                });
+            }
+
+            if (response.ok) {
+                alert(`Apprenant ${id ? 'modifié' : 'ajouté'} avec succès !`);
+                apprenantForm.reset();
+                apprenantIdInput.value = '';
+                apprenantFormTitle.textContent = 'Ajouter une nouvelle Recrue';
+                submitApprenantButton.textContent = 'Ajouter Recrue';
+                cancelEditButton.classList.add('d-none');
+                fetchApprenants();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la soumission du formulaire :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    });
+
+    async function editApprenant(id) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/apprenants/${id}`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const apprenant = await response.json();
+
+            if (response.ok) {
+                apprenantIdInput.value = apprenant.id_apprenant;
+                pseudoApprenantInput.value = apprenant.pseudo;
+                emailApprenantInput.value = apprenant.email;
+                passwordApprenantInput.value = '';
+                niveauPuissanceInput.value = apprenant.niveau_puissance;
+                fruitDuDemonPossedeInput.value = apprenant.fruit_du_demon_possede || '';
+
+                apprenantFormTitle.textContent = `Modifier la Recrue: ${apprenant.pseudo}`;
+                submitApprenantButton.textContent = 'Modifier Recrue';
+                cancelEditButton.classList.remove('d-none');
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la récupération de l'apprenant : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la récupération de l\'apprenant pour modification :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    cancelEditButton.addEventListener('click', () => {
+        apprenantForm.reset();
+        apprenantIdInput.value = '';
+        apprenantFormTitle.textContent = 'Ajouter une nouvelle Recrue';
+        submitApprenantButton.textContent = 'Ajouter Recrue';
+        cancelEditButton.classList.add('d-none');
+    });
+
+    async function deleteApprenant(id) {
+        if (!confirm('Êtes-vous sûr de vouloir supprimer cet apprenant ?')) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/apprenants/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+
+            if (response.ok) {
+                alert('Apprenant supprimé avec succès !');
+                fetchApprenants();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la suppression : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la suppression de l\'apprenant :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    fetchApprenants();
+});
+    </script>
+</body>
+</html>
+
+

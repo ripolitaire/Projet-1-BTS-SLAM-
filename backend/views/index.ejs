@@ -1,0 +1,323 @@
+﻿<!DOCTYPE html>
+<!--
+  Page : Accueil.
+
+  - La navbar est affichée en fonction de `userRole` (injecté dans `res.render()` côté serveur).
+  - La liste `sessions` est fournie par `GET /` (voir `backend/server.js`).
+  - Le script inline permet à un utilisateur connecté de s'inscrire à une session via l'API.
+
+  Note : en plus du cookie HttpOnly, le frontend utilise `localStorage` (jwtToken, userRole, apprenantId).
+-->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blox Fruit Formations - Accueil</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">Blox Fruit Formations</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" aria-current="page" href="/">Accueil</a>
+                    </li>
+                    <% const isPanel = (userRole === 'admin' || userRole === 'formateur'); %>
+                    <% if (isPanel) { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formateurs">Formateurs</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/apprenants">Apprenants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/inscriptions">Inscriptions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/presences">Présences</a>
+                        </li>
+                    <% } %>
+                    <% if (!isPanel && userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/notes">Notes</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutButton">Déconnexion</a>
+                        </li>
+                    <% } else { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/login">Connexion</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/register">Inscription</a>
+                        </li>
+                    <% } %>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <section class="home-hero mb-4">
+            <span class="home-kicker">Blox Fruit Training Hub</span>
+            <h1 class="text-center">Bienvenue dans la gestion des entrainements Blox Fruit</h1>
+            <p class="lead text-center">Planifie, suis et rejoins les sessions en quelques clics.</p>
+            <div class="home-stats">
+                <div class="home-stat-card">
+                    <span class="home-stat-value"><%= sessions ? sessions.length : 0 %></span>
+                    <span class="home-stat-label">Sessions disponibles</span>
+                </div>
+                <div class="home-stat-card">
+                    <span class="home-stat-value"><%= userRole === 'admin' ? 'Admin' : (userRole === 'formateur' ? 'Formateur' : (userRole === 'guest' ? 'Visiteur' : 'Compte')) %></span>
+                    <span class="home-stat-label">Profil courant</span>
+                </div>
+            </div>
+        </section>
+
+        <% if (isPanel) { %>
+            <section class="mb-4" id="notesPreview">
+                <div class="card">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <h5 class="mb-0">Dernières notes</h5>
+                        <a class="btn btn-secondary btn-sm" href="/notes">Tout voir</a>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Formation</th>
+                                        <th>Apprenant</th>
+                                        <th>Note</th>
+                                        <th>Commentaire</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="homeNotesTableBody"></tbody>
+                            </table>
+                        </div>
+                        <div class="text-muted mt-2" id="homeNotesEmpty" style="display:none;">Aucune note à afficher.</div>
+                    </div>
+                </div>
+            </section>
+        <% } %>
+
+        <div class="home-section-title">
+            <h2>Sessions actives</h2>
+            <p>Choisis une session et inscris-toi directement depuis cette page.</p>
+        </div>
+
+        <div class="row mt-4" id="sessionsList">
+            <% if (sessions && sessions.length > 0) { %>
+                <% sessions.forEach(session => { %>
+                    <div class="col-md-6 col-xl-4">
+                        <div class="card mb-4 session-card">
+                            <div class="card-body">
+                                <div class="session-badge">Session #<%= session.id_session %></div>
+                                <h5 class="card-title mb-3">Formation <%= session.id_formation %></h5>
+                                <p class="card-text"><strong>Formateur:</strong> <%= session.id_formateur %></p>
+                                <p class="card-text"><strong>Date:</strong> <%= new Date(session.date_debut).toLocaleString() %> - <%= new Date(session.date_fin).toLocaleString() %></p>
+                                <p class="card-text"><strong>Lieu:</strong> <%= session.lieu %></p>
+                                <p class="card-text"><strong>Capacité:</strong> <%= session.capacite_max %></p>
+                                <% if (userRole !== 'guest') { %>
+                                    <button class="btn btn-success register-session-btn" data-session-id="<%= session.id_session %>">S'inscrire</button>
+                                <% } else { %>
+                                    <a href="/login" class="btn btn-info">Connecte-toi pour t'inscrire</a>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+                <% }); %>
+            <% } else { %>
+                <div class="col-12">
+                    <div class="empty-state">
+                        <h3>Aucune session disponible</h3>
+                        <p>Reviens plus tard, de nouvelles sessions seront publiées bientôt.</p>
+                    </div>
+                </div>
+            <% } %>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+    console.log('Frontend Blox Fruit Formations charge !');
+
+    // Données stockées côté navigateur après connexion (voir `login.ejs`).
+    const userRole = localStorage.getItem('userRole');
+    const userName = localStorage.getItem('userName');
+    const jwtToken = localStorage.getItem('jwtToken');
+
+    // Mise en avant des notes après connexion (admin/formateur)
+    const notesPreview = document.getElementById('notesPreview');
+    if (notesPreview && jwtToken && (userRole === 'admin' || userRole === 'formateur')) {
+        loadHomeNotes(jwtToken);
+
+        // Si on arrive d'une connexion, on scrolle doucement sur la section.
+        if (localStorage.getItem('justLoggedIn') === '1') {
+            localStorage.removeItem('justLoggedIn');
+            notesPreview.classList.add('flash-focus');
+            notesPreview.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            window.setTimeout(() => notesPreview.classList.remove('flash-focus'), 1200);
+        }
+    }
+
+    // Boutons "S'inscrire" présents uniquement si l'utilisateur n'est pas guest (voir EJS).
+    const registerButtons = document.querySelectorAll('.register-session-btn');
+    registerButtons.forEach(button => {
+        button.addEventListener('click', async (event) => {
+            const sessionId = event.target.dataset.sessionId;
+            const jwtToken = localStorage.getItem('jwtToken');
+
+            // Sans JWT, on force la redirection vers la page de connexion.
+            if (!jwtToken) {
+                alert('Vous devez etre connecte pour vous inscrire a une session.');
+                window.location.href = '/login';
+                return;
+            }
+
+            // `apprenantId` permet de savoir si l'utilisateur a déjà un profil apprenant.
+            const apprenantId = localStorage.getItem('apprenantId');
+
+            try {
+                // Payload envoyé à l'API self-service.
+                const payload = {
+                    id_session: parseInt(sessionId),
+                };
+
+                // Si aucun profil apprenant n'existe encore, on le crée en demandant nom/prénom.
+                if (!apprenantId) {
+                    const nom = (window.prompt('Ton nom ?') || '').trim();
+                    const prenom = (window.prompt('Ton prénom ?') || '').trim();
+
+                    if (!nom || !prenom) {
+                        alert('Nom et prénom requis pour finaliser ton inscription.');
+                        return;
+                    }
+
+                    payload.nom = nom;
+                    payload.prenom = prenom;
+                }
+
+                // Appel à l'API : `POST /api/inscriptions/me`
+                const response = await fetch('/api/inscriptions/me', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    alert('Inscription a la session reussie !');
+
+                    // La réponse peut contenir le profil apprenant nouvellement créé.
+                    if (data && data.apprenant && data.apprenant.id_apprenant) {
+                        localStorage.setItem('apprenantId', data.apprenant.id_apprenant);
+                        localStorage.setItem('userName', `${data.apprenant.prenom || ''} ${data.apprenant.nom || ''}`.trim() || (localStorage.getItem('userName') || 'Utilisateur'));
+                    }
+
+                    // La réponse peut aussi contenir une évolution de rôle (ex: `users` -> `apprenant`).
+                    if (data && data.role) {
+                        localStorage.setItem('userRole', data.role);
+                    }
+
+                    // Si un nouveau token est fourni (suite à un changement de rôle), on le remplace.
+                    if (data && data.token) {
+                        localStorage.setItem('jwtToken', data.token);
+                    }
+
+                    window.location.reload();
+                } else {
+                    alert(`Erreur lors de l'inscription: ${data.message || 'Une erreur est survenue.'}`);
+                }
+            } catch (error) {
+                console.error('Erreur reseau ou serveur lors de l\'inscription:', error);
+                alert('Erreur de communication avec le serveur lors de l\'inscription.');
+            }
+        });
+    });
+
+    async function loadHomeNotes(jwt) {
+        const tableBody = document.getElementById('homeNotesTableBody');
+        const empty = document.getElementById('homeNotesEmpty');
+        if (!tableBody || !empty) return;
+
+        try {
+            const response = await fetch('/api/avis', {
+                headers: { 'Authorization': `Bearer ${jwt}` },
+            });
+            const notes = await response.json();
+            if (!response.ok) {
+                tableBody.innerHTML = '';
+                empty.style.display = 'block';
+                return;
+            }
+
+            const top = (notes || []).slice(0, 5);
+            if (top.length === 0) {
+                tableBody.innerHTML = '';
+                empty.style.display = 'block';
+                return;
+            }
+
+            empty.style.display = 'none';
+            tableBody.innerHTML = top.map((a) => {
+                const formationName = a.formation ? a.formation.nom_formation : `#${a.id_formation}`;
+                const apprenantName = a.apprenant ? `${a.apprenant.prenom || ''} ${a.apprenant.nom || ''}`.trim() : `#${a.id_apprenant}`;
+                return `
+                    <tr>
+                        <td>${escapeHtml(formationName)}</td>
+                        <td>${escapeHtml(apprenantName)}</td>
+                        <td>${escapeHtml(String(a.note))}</td>
+                        <td>${escapeHtml(a.commentaire || '')}</td>
+                    </tr>
+                `;
+            }).join('');
+        } catch (err) {
+            console.error(err);
+            tableBody.innerHTML = '';
+            empty.style.display = 'block';
+        }
+    }
+
+    function escapeHtml(value) {
+        return (value || '').replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        }[c]));
+    }
+});
+    </script>
+    <script src="/script.js"></script>
+</body>
+</html>
+

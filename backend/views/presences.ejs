@@ -1,0 +1,328 @@
+﻿<!DOCTYPE html>
+<!--
+  Page : Gestion des présences.
+
+  Accès :
+  - Visible pour `admin` et `formateur`.
+  - Écriture : `admin` uniquement.
+
+  Le script :
+  - appelle `/api/presences` avec le JWT
+  - gère la saisie/édition de la présence (present/est_present)
+-->
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blox Fruit Formations - Présences</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">Blox Fruit Formations</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Accueil</a>
+                    </li>
+                    <% const isPanel = (userRole === 'admin' || userRole === 'formateur'); %>
+                    <% if (isPanel) { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formations">Formations</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/formateurs">Formateurs</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/apprenants">Apprenants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/sessions">Sessions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/inscriptions">Inscriptions</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="/presences">Présences</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/notes">Notes</a>
+                        </li>
+                    <% } %>
+                    <% if (userRole !== 'guest') { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutButton">Déconnexion</a>
+                        </li>
+                    <% } else { %>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/login">Connexion</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/register">Inscription</a>
+                        </li>
+                    <% } %>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <h1 class="text-center">Gestion des Présences</h1>
+        <p class="lead text-center">Suivez la présence des recrues aux sessions d'entraînement.</p>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0" id="presenceFormTitle">Enregistrer une nouvelle Présence</h5>
+            </div>
+            <div class="card-body">
+                <form id="presenceForm">
+                    <input type="hidden" id="presenceId">
+                    <div class="mb-3">
+                        <label for="inscriptionSelect" class="form-label">Inscription</label>
+                        <select class="form-select" id="inscriptionSelect" required>
+                            <!-- Les options seront chargées dynamiquement -->
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="datePresence" class="form-label">Date de Présence</label>
+                        <input type="date" class="form-control" id="datePresence" required>
+                    </div>
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" class="form-check-input" id="estPresent">
+                        <label class="form-check-label" for="estPresent">Est Présent</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="submitPresenceButton">Enregistrer Présence</button>
+                    <button type="button" class="btn btn-secondary d-none" id="cancelEditButton">Annuler</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Présences Actuelles</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Inscription ID</th>
+                            <th>Date</th>
+                            <th>Présent</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="presencesTableBody">
+                        <!-- Les présences seront chargées ici par JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script src="/script.js"></script>
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Gestion des présences : liste (admin/formateur) + actions admin.
+    const presenceForm = document.getElementById('presenceForm');
+    const presenceIdInput = document.getElementById('presenceId');
+    const inscriptionSelect = document.getElementById('inscriptionSelect');
+    const datePresenceInput = document.getElementById('datePresence');
+    const estPresentCheckbox = document.getElementById('estPresent');
+    const presencesTableBody = document.getElementById('presencesTableBody');
+    const presenceFormTitle = document.getElementById('presenceFormTitle');
+    const submitPresenceButton = document.getElementById('submitPresenceButton');
+    const cancelEditButton = document.getElementById('cancelEditButton');
+
+    const API_BASE_URL = 'http://localhost:3000/api';
+    const jwtToken = localStorage.getItem('jwtToken');
+    const userRole = localStorage.getItem('userRole');
+
+    if (!jwtToken || (userRole !== 'admin' && userRole !== 'formateur')) {
+        alert('Accès non autorisé. Veuillez vous connecter en tant qu\'administrateur.');
+        window.location.href = '/login';
+        return;
+    }
+
+    async function fetchPresences() {
+        try {
+            const response = await fetch(`${API_BASE_URL}/presences`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const presences = await response.json();
+            displayPresences(presences);
+        } catch (error) {
+            console.error('Erreur lors de la récupération des présences :', error);
+            alert('Erreur lors du chargement des présences.');
+        }
+    }
+
+    function displayPresences(presences) {
+        presencesTableBody.innerHTML = '';
+        presences.forEach(presence => {
+            const row = presencesTableBody.insertRow();
+            row.innerHTML = `
+                <td>${presence.id_presence}</td>
+                <td>${presence.id_inscription}</td>
+                <td>${new Date(presence.date_presence).toLocaleDateString()}</td>
+                <td>${presence.est_present ? 'Oui' : 'Non'}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning edit-btn" data-id="${presence.id_presence}">Modifier</button>
+                    <button class="btn btn-sm btn-danger delete-btn" data-id="${presence.id_presence}">Supprimer</button>
+                </td>
+            `;
+        });
+
+        document.querySelectorAll('.edit-btn').forEach(button => {
+            button.addEventListener('click', (event) => editPresence(event.target.dataset.id));
+        });
+        document.querySelectorAll('.delete-btn').forEach(button => {
+            button.addEventListener('click', (event) => deletePresence(event.target.dataset.id));
+        });
+    }
+
+    async function loadInscriptionsDropdown() {
+        try {
+            const response = await fetch(`${API_BASE_URL}/inscriptions`, {
+                headers: { 'Authorization': `Bearer ${jwtToken}` }
+            });
+            const inscriptions = await response.json();
+            inscriptionSelect.innerHTML = inscriptions.map(i => `<option value="${i.id_inscription}">Inscription ${i.id_inscription} (Apprenant: ${i.id_apprenant}, Session: ${i.id_session})</option>`).join('');
+        } catch (error) {
+            console.error('Erreur lors du chargement des inscriptions pour la liste déroulante :', error);
+            alert('Erreur lors du chargement des inscriptions.');
+        }
+    }
+
+    presenceForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const id = presenceIdInput.value;
+        const id_inscription = parseInt(inscriptionSelect.value);
+        const date_presence = datePresenceInput.value;
+        const est_present = estPresentCheckbox.checked;
+
+        const presenceData = {
+            id_inscription,
+            date_presence,
+            est_present
+        };
+
+        try {
+            let response;
+            if (id) {
+                response = await fetch(`${API_BASE_URL}/presences/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(presenceData),
+                });
+            } else {
+                response = await fetch(`${API_BASE_URL}/presences`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${jwtToken}`
+                    },
+                    body: JSON.stringify(presenceData),
+                });
+            }
+
+            if (response.ok) {
+                alert(`Présence ${id ? 'modifiée' : 'ajoutée'} avec succès !`);
+                presenceForm.reset();
+                presenceIdInput.value = '';
+                presenceFormTitle.textContent = 'Enregistrer une nouvelle Présence';
+                submitPresenceButton.textContent = 'Enregistrer Présence';
+                cancelEditButton.classList.add('d-none');
+                fetchPresences();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la soumission du formulaire :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    });
+
+    async function editPresence(id) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/presences/${id}`, {
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+            const presence = await response.json();
+
+            if (response.ok) {
+                presenceIdInput.value = presence.id_presence;
+                inscriptionSelect.value = presence.id_inscription;
+                datePresenceInput.value = presence.date_presence.substring(0, 10);
+                estPresentCheckbox.checked = presence.est_present;
+
+                presenceFormTitle.textContent = `Modifier la Présence: ${presence.id_presence}`;
+                submitPresenceButton.textContent = 'Modifier Présence';
+                cancelEditButton.classList.remove('d-none');
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la récupération de la présence : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la récupération de la présence pour modification :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    cancelEditButton.addEventListener('click', () => {
+        presenceForm.reset();
+        presenceIdInput.value = '';
+        presenceFormTitle.textContent = 'Enregistrer une nouvelle Présence';
+        submitPresenceButton.textContent = 'Enregistrer Présence';
+        cancelEditButton.classList.add('d-none');
+    });
+
+    async function deletePresence(id) {
+        if (!confirm('Êtes-vous sûr de vouloir supprimer cette présence ?')) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/presences/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${jwtToken}`
+                }
+            });
+
+            if (response.ok) {
+                alert('Présence supprimée avec succès !');
+                fetchPresences();
+            } else {
+                const errorData = await response.json();
+                alert(`Erreur lors de la suppression : ${errorData.message || 'Une erreur est survenue.'}`);
+            }
+        } catch (error) {
+            console.error('Erreur lors de la suppression de la présence :', error);
+            alert('Erreur de communication avec le serveur.');
+        }
+    }
+
+    loadInscriptionsDropdown();
+    fetchPresences();
+});
+    </script>
+</body>
+</html>

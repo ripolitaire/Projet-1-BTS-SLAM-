@@ -1,0 +1,27 @@
+﻿{
+  "name": "projetslambts",
+  "version": "1.0.0",
+  "description": "Ce projet consiste en la création d'une application web (client léger) et d'une application desktop (client lourd) pour un organisme de formation fictif, adapté à l'univers de \"Blox Fruit\". L'objectif est de gérer les formations, les formateurs (staff), les apprenants (recrues), les sessions de formation, les inscriptions et les présences, le tout dans un contexte de gestion du personnel et des entraînements pour les joueurs de Blox Fruit.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node backend/server.js",
+    "test": "npm --prefix backend test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^17.2.3",
+    "ejs": "^3.1.10",
+    "express": "^5.2.1",
+    "mysql2": "^3.15.3",
+    "sequelize": "^6.37.7"
+  },
+  "devDependencies": {
+    "mocha": "^10.0.0",
+    "supertest": "^6.0.0"
+  }
+}
+
