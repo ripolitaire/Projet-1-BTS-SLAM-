@@ -36,3 +36,6 @@ Thumbs.db
 # Temporary
 _tmp*
 *.tmp
+
+# Local docs (not versioned)
+docs/
